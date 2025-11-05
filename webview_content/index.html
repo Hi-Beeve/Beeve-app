@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hi-Beeve BPM 측정</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .container {
+            text-align: center;
+            max-width: 400px;
+            padding: 40px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+        
+        h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+        }
+        
+        .subtitle {
+            font-size: 1.2em;
+            margin-bottom: 30px;
+            opacity: 0.9;
+        }
+        
+        .bpm-display {
+            font-size: 4em;
+            font-weight: bold;
+            margin: 30px 0;
+            color: #ff6b6b;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+        }
+        
+        .start-btn {
+            background: #ff6b6b;
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            font-size: 1.2em;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(255, 107, 107, 0.4);
+        }
+        
+        .start-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(255, 107, 107, 0.6);
+        }
+        
+        .camera-access {
+            margin-top: 20px;
+            padding: 15px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+            font-size: 0.9em;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>💓 Hi-Beeve</h1>
+        <div class="subtitle">BPM 측정 앱</div>
+        
+        <div class="bpm-display" id="bpmDisplay">--</div>
+        
+        <button class="start-btn" onclick="startMeasurement()">
+            📱 측정 시작
+        </button>
+        
+        <div class="camera-access">
+            <p>📸 카메라 권한이 필요합니다</p>
+            <p>손가락을 카메라에 대고 측정해보세요!</p>
+        </div>
+    </div>
+
+    <script>
+        let measuring = false;
+        
+        function startMeasurement() {
+            const btn = document.querySelector('.start-btn');
+            const bpmDisplay = document.getElementById('bpmDisplay');
+            
+            if (!measuring) {
+                measuring = true;
+                btn.textContent = '⏹️ 측정 중지';
+                btn.style.background = '#ffa726';
+                
+                // 시뮬레이션된 BPM 측정
+                let count = 0;
+                const interval = setInterval(() => {
+                    count++;
+                    const simulatedBPM = 70 + Math.floor(Math.random() * 20);
+                    bpmDisplay.textContent = simulatedBPM;
+                    
+                    if (count >= 10) { // 10초 후 측정 완료
+                        clearInterval(interval);
+                        measuring = false;
+                        btn.textContent = '📱 측정 시작';
+                        btn.style.background = '#ff6b6b';
+                        alert(`측정 완료! 당신의 BPM: ${simulatedBPM}`);
+                    }
+                }, 1000);
+            } else {
+                measuring = false;
+                btn.textContent = '📱 측정 시작';
+                btn.style.background = '#ff6b6b';
+                bpmDisplay.textContent = '--';
+            }
+        }
+        
+        // 카메라 권한 요청 (시뮬레이션)
+        navigator.mediaDevices?.getUserMedia({ video: true })
+            .then(stream => {
+                console.log('카메라 접근 허용됨');
+                stream.getTracks().forEach(track => track.stop());
+            })
+            .catch(err => {
+                console.log('카메라 접근 거부됨:', err);
+            });
+    </script>
+</body>
+</html>
