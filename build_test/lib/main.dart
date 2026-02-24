@@ -133,7 +133,7 @@ class _WebViewScreenState extends State<WebViewScreen> {
         children: [
           InAppWebView(
             initialUrlRequest: URLRequest(
-              url: WebUri("http://172.30.1.42:3000"),
+              url: WebUri("https://beeve-web.vercel.app/"),
             ),
             initialSettings: InAppWebViewSettings(
               useShouldOverrideUrlLoading: true,
@@ -141,6 +141,17 @@ class _WebViewScreenState extends State<WebViewScreen> {
               allowsInlineMediaPlayback: true,
               iframeAllow: "camera; microphone; geolocation",
               iframeAllowFullscreen: true,
+              // 웹 카메라 권한 설정
+              allowsBackForwardNavigationGestures: true,
+              clearCache: false,
+              cacheEnabled: true,
+              // HTTPS 요구사항 우회 (개발용)
+              allowsLinkPreview: true,
+              // 미디어 자동재생 허용
+              allowsAirPlayForMediaPlayback: true,
+              // 웹 보안 설정
+              allowUniversalAccessFromFileURLs: true,
+              allowFileAccessFromFileURLs: true,
             ),
             onWebViewCreated: (controller) {
               webViewController = controller;
@@ -161,10 +172,15 @@ class _WebViewScreenState extends State<WebViewScreen> {
               });
             },
             onPermissionRequest: (controller, request) async {
+              print("권한 요청: ${request.resources}");
+              // 카메라, 마이크 권한 자동 허용
               return PermissionResponse(
                 resources: request.resources,
                 action: PermissionResponseAction.GRANT,
               );
+            },
+            onConsoleMessage: (controller, consoleMessage) {
+              print("웹뷰 콘솔: ${consoleMessage.message}");
             },
           ),
           if (isLoading)
