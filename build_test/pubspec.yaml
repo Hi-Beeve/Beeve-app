@@ -38,6 +38,12 @@ dependencies:
   # 웹뷰
   flutter_inappwebview: ^6.0.0
 
+  # 구글 네이티브 로그인
+  google_sign_in: ^6.2.1
+
+  # HTTP 클라이언트
+  http: ^1.2.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

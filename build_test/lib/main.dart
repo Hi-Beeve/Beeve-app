@@ -1,6 +1,11 @@
+import 'dart:convert';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
-import 'dart:async';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:http/http.dart' as http;
+
+const String _backendBaseUrl = 'https://beeve-api-jgehhlwfua-du.a.run.app';
 
 void main() {
   runApp(const BeeveApp());
@@ -34,7 +39,6 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   void initState() {
     super.initState();
-    // 3초 후 웹뷰로 이동
     Timer(const Duration(seconds: 3), () {
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (context) => const WebViewScreen()),
@@ -50,7 +54,6 @@ class _SplashScreenState extends State<SplashScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            // 로고 아이콘
             Container(
               width: 120,
               height: 120,
@@ -72,7 +75,6 @@ class _SplashScreenState extends State<SplashScreen> {
               ),
             ),
             const SizedBox(height: 30),
-            // 앱 이름
             const Text(
               'Hi-Beeve',
               style: TextStyle(
@@ -82,7 +84,6 @@ class _SplashScreenState extends State<SplashScreen> {
               ),
             ),
             const SizedBox(height: 10),
-            // 서브타이틀
             const Text(
               'BPM 측정 앱',
               style: TextStyle(
@@ -91,7 +92,6 @@ class _SplashScreenState extends State<SplashScreen> {
               ),
             ),
             const SizedBox(height: 50),
-            // 로딩 인디케이터
             const CircularProgressIndicator(
               valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
             ),
@@ -113,85 +113,124 @@ class _WebViewScreenState extends State<WebViewScreen> {
   InAppWebViewController? webViewController;
   bool isLoading = true;
 
+  // iOS Client ID는 Info.plist GIDClientID에서 자동으로 읽음
+  final _googleSignIn = GoogleSignIn(
+    scopes: ['email', 'profile'],
+  );
+
+  Future<void> _handleGoogleSignIn() async {
+    try {
+      // 기존 세션 초기화 후 로그인
+      await _googleSignIn.signOut();
+      final account = await _googleSignIn.signIn();
+      if (account == null) return; // 사용자가 취소
+
+      final providerUserId = account.id;
+      print('[Google 로그인] providerUserId: $providerUserId');
+
+      // 백엔드에 로그인 요청
+      final response = await http.post(
+        Uri.parse('$_backendBaseUrl/api/v1/auth/login'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'provider': 'GOOGLE',
+          'providerUserId': providerUserId,
+        }),
+      );
+
+      print('[백엔드 응답] ${response.statusCode}: ${response.body}');
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final data = jsonDecode(response.body);
+
+        // 백엔드 응답 구조에 맞게 토큰 파싱
+        // TODO: 응답 구조가 다르면 경로 조정 (예: data['data']['accessToken'])
+        final accessToken = (data['accessToken'] ?? data['data']?['accessToken']) as String;
+        final refreshToken = (data['refreshToken'] ?? data['data']?['refreshToken']) as String;
+
+        // WebView localStorage에 토큰 주입 후 페이지 리로드
+        await webViewController?.evaluateJavascript(source: '''
+          (function() {
+            localStorage.setItem('authToken', ${jsonEncode(accessToken)});
+            localStorage.setItem('refreshToken', ${jsonEncode(refreshToken)});
+            window.location.reload();
+          })();
+        ''');
+
+        print('[토큰 주입 완료] 페이지 리로드');
+      } else {
+        print('[백엔드 로그인 실패] ${response.statusCode}: ${response.body}');
+      }
+    } catch (e) {
+      print('[Google 로그인 오류] $e');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Hi-Beeve'),
-        backgroundColor: Colors.blue,
-        foregroundColor: Colors.white,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: () {
-              webViewController?.reload();
-            },
-          ),
-        ],
-      ),
-      body: Stack(
-        children: [
-          InAppWebView(
-            initialUrlRequest: URLRequest(
-              url: WebUri("https://beeve-web.vercel.app/"),
+      body: SafeArea(
+        child: Stack(
+          children: [
+            InAppWebView(
+              initialUrlRequest: URLRequest(
+                url: WebUri("https://beeve-web.vercel.app/"),
+              ),
+              initialSettings: InAppWebViewSettings(
+                useShouldOverrideUrlLoading: true,
+                mediaPlaybackRequiresUserGesture: false,
+                allowsInlineMediaPlayback: true,
+                iframeAllow: "camera; microphone; geolocation",
+                iframeAllowFullscreen: true,
+                allowsBackForwardNavigationGestures: true,
+                clearCache: false,
+                cacheEnabled: true,
+                allowsLinkPreview: true,
+                allowsAirPlayForMediaPlayback: true,
+                allowUniversalAccessFromFileURLs: true,
+                allowFileAccessFromFileURLs: true,
+              ),
+              onWebViewCreated: (controller) {
+                webViewController = controller;
+              },
+              onLoadStart: (controller, url) {
+                setState(() => isLoading = true);
+              },
+              onLoadStop: (controller, url) async {
+                setState(() => isLoading = false);
+              },
+              onReceivedError: (controller, request, error) {
+                print("웹뷰 에러: ${error.description}, URL: ${request.url}");
+                setState(() => isLoading = false);
+              },
+              onReceivedHttpError: (controller, request, response) {
+                print("HTTP 에러: ${response.statusCode}, URL: ${request.url}");
+              },
+              onPermissionRequest: (controller, request) async {
+                return PermissionResponse(
+                  resources: request.resources,
+                  action: PermissionResponseAction.GRANT,
+                );
+              },
+              shouldOverrideUrlLoading: (controller, navigationAction) async {
+                final url = navigationAction.request.url;
+                if (url != null && url.host.contains('accounts.google.com')) {
+                  // Google OAuth → 네이티브 google_sign_in으로 처리
+                  _handleGoogleSignIn();
+                  return NavigationActionPolicy.CANCEL;
+                }
+                return NavigationActionPolicy.ALLOW;
+              },
+              onConsoleMessage: (controller, consoleMessage) {
+                print("웹뷰 콘솔: ${consoleMessage.message}");
+              },
             ),
-            initialSettings: InAppWebViewSettings(
-              useShouldOverrideUrlLoading: true,
-              mediaPlaybackRequiresUserGesture: false,
-              allowsInlineMediaPlayback: true,
-              iframeAllow: "camera; microphone; geolocation",
-              iframeAllowFullscreen: true,
-              // 웹 카메라 권한 설정
-              allowsBackForwardNavigationGestures: true,
-              clearCache: false,
-              cacheEnabled: true,
-              // HTTPS 요구사항 우회 (개발용)
-              allowsLinkPreview: true,
-              // 미디어 자동재생 허용
-              allowsAirPlayForMediaPlayback: true,
-              // 웹 보안 설정
-              allowUniversalAccessFromFileURLs: true,
-              allowFileAccessFromFileURLs: true,
-            ),
-            onWebViewCreated: (controller) {
-              webViewController = controller;
-            },
-            onLoadStart: (controller, url) {
-              setState(() {
-                isLoading = true;
-              });
-            },
-            onLoadStop: (controller, url) async {
-              setState(() {
-                isLoading = false;
-              });
-            },
-            onReceivedError: (controller, request, error) {
-              print("웹뷰 에러: ${error.description}, URL: ${request.url}");
-              setState(() {
-                isLoading = false;
-              });
-            },
-            onReceivedHttpError: (controller, request, response) {
-              print("HTTP 에러: ${response.statusCode}, URL: ${request.url}");
-            },
-            onPermissionRequest: (controller, request) async {
-              print("권한 요청: ${request.resources}");
-              // 카메라, 마이크 권한 자동 허용
-              return PermissionResponse(
-                resources: request.resources,
-                action: PermissionResponseAction.GRANT,
-              );
-            },
-            onConsoleMessage: (controller, consoleMessage) {
-              print("웹뷰 콘솔: ${consoleMessage.message}");
-            },
-          ),
-          if (isLoading)
-            const Center(
-              child: CircularProgressIndicator(),
-            ),
-        ],
+            if (isLoading)
+              const Center(
+                child: CircularProgressIndicator(),
+              ),
+          ],
+        ),
       ),
     );
   }
