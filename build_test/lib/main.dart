@@ -167,9 +167,13 @@ class _WebViewScreenState extends State<WebViewScreen> {
               });
             },
             onReceivedError: (controller, request, error) {
+              print("웹뷰 에러: ${error.description}, URL: ${request.url}");
               setState(() {
                 isLoading = false;
               });
+            },
+            onReceivedHttpError: (controller, request, response) {
+              print("HTTP 에러: ${response.statusCode}, URL: ${request.url}");
             },
             onPermissionRequest: (controller, request) async {
               print("권한 요청: ${request.resources}");

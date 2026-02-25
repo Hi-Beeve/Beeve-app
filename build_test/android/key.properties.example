@@ -1,0 +1,4 @@
+storePassword=your_store_password_here
+keyPassword=your_key_password_here
+keyAlias=upload
+storeFile=/Users/heji/beeve-upload-keystore.jks
