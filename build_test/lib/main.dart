@@ -142,22 +142,45 @@ class _WebViewScreenState extends State<WebViewScreen> {
 
       if (response.statusCode == 200 || response.statusCode == 201) {
         final data = jsonDecode(response.body);
+        final accessToken = data['data']['accessToken'] as String;
+        final refreshToken = data['data']['refreshToken'] as String;
+        final name = (data['data']['name'] as String?) ?? account.displayName ?? '사용자';
+        final profileUrl = (data['data']['profileUrl'] as String?) ?? account.photoUrl ?? '';
+        final email = account.email;
 
-        // 백엔드 응답 구조에 맞게 토큰 파싱
-        // TODO: 응답 구조가 다르면 경로 조정 (예: data['data']['accessToken'])
-        final accessToken = (data['accessToken'] ?? data['data']?['accessToken']) as String;
-        final refreshToken = (data['refreshToken'] ?? data['data']?['refreshToken']) as String;
-
-        // WebView localStorage에 토큰 주입 후 페이지 리로드
+        // AppBridge를 통해 웹앱에 로그인 완료 알림 → 웹앱이 React 상태 업데이트 후 /hex 이동
         await webViewController?.evaluateJavascript(source: '''
           (function() {
-            localStorage.setItem('authToken', ${jsonEncode(accessToken)});
-            localStorage.setItem('refreshToken', ${jsonEncode(refreshToken)});
-            window.location.reload();
+            if (window.AppBridge && typeof window.AppBridge.onLoginSuccess === 'function') {
+              window.AppBridge.onLoginSuccess({
+                accessToken: ${jsonEncode(accessToken)},
+                refreshToken: ${jsonEncode(refreshToken)},
+                name: ${jsonEncode(name)},
+                profileUrl: ${jsonEncode(profileUrl)},
+                providerUserId: ${jsonEncode(providerUserId)},
+                email: ${jsonEncode(email)}
+              });
+            } else {
+              console.warn('[AppBridge] not ready, fallback to direct navigation');
+              localStorage.setItem('authToken', ${jsonEncode(accessToken)});
+              localStorage.setItem('refreshToken', ${jsonEncode(refreshToken)});
+              window.location.href = '/hex';
+            }
           })();
         ''');
 
-        print('[토큰 주입 완료] 페이지 리로드');
+        print('[AppBridge] onLoginSuccess 호출 완료');
+      } else if (response.statusCode == 400) {
+        final data = jsonDecode(response.body);
+        if (data['code'] == 'AUTH101') {
+          // 미가입 사용자 → 회원가입 페이지로 이동
+          await webViewController?.loadUrl(
+            urlRequest: URLRequest(
+              url: WebUri("https://beeve-web.vercel.app/auth/additional-info"),
+            ),
+          );
+          print('[미가입 사용자] 회원가입 페이지로 이동');
+        }
       } else {
         print('[백엔드 로그인 실패] ${response.statusCode}: ${response.body}');
       }
