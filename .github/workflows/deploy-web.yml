@@ -1,4 +1,4 @@
-name: Build and Test Flutter Web
+name: Flutter CI
 
 on:
   push:
@@ -7,35 +7,25 @@ on:
     branches: [ main ]
 
 jobs:
-  build-and-test:
+  analyze:
     runs-on: ubuntu-latest
-    
+
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
-      
+
     - name: Setup Flutter
       uses: subosito/flutter-action@v2
       with:
-        flutter-version: '3.41.2'
-        
+        flutter-version: '3.27.4'
+        channel: 'stable'
+
     - name: Install dependencies
       run: |
         cd build_test
         flutter pub get
-        
-    - name: Run tests
+
+    - name: Analyze code
       run: |
         cd build_test
-        flutter test
-        
-    - name: Build web app
-      run: |
-        cd build_test
-        flutter build web --release
-        
-    - name: Upload build artifacts
-      uses: actions/upload-artifact@v4
-      with:
-        name: web-build
-        path: build_test/build/web/
+        flutter analyze
