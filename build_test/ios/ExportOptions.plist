@@ -10,7 +10,7 @@
     <string>manual</string>
     <key>provisioningProfiles</key>
     <dict>
-        <key>com.hi.beeveApp</key>
+        <key>com.hi.beeve.app</key>
         <string>HiBeeveAppStore</string>
     </dict>
     <key>uploadBitcode</key>
