@@ -23,10 +23,8 @@ jobs:
         cd build_test
         flutter pub get
 
-    - name: Install CocoaPods
-      run: |
-        cd build_test/ios
-        pod install --repo-update
+    # (주의) 기존에 있던 수동 'Install CocoaPods' 스텝은 삭제했습니다! 
+    # Flutter가 빌드 과정에서 자동으로 안전하게 처리합니다.
 
     # ── 인증서 & 프로파일 설치 ──────────────────────────────────────
     - name: Import Distribution Certificate
@@ -64,6 +62,11 @@ jobs:
     - name: Build IPA
       run: |
         cd build_test
+        
+        # 🌟 1. App.framework 사전 생성 (에러 해결의 핵심!)
+        flutter build ios --release --no-codesign
+        
+        # 🌟 2. 실제 IPA 아카이브 및 패키징
         flutter build ipa --release \
           --export-options-plist=ios/ExportOptions.plist
 
