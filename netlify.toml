@@ -1,0 +1,36 @@
+[build]
+  # Flutter 웹 빌드 명령어
+  command = "cd build_test && flutter pub get && flutter build web --release --web-renderer html"
+  # 빌드된 파일들이 위치할 디렉토리
+  publish = "build_test/build/web"
+
+[build.environment]
+  # Flutter 버전 지정
+  FLUTTER_VERSION = "3.24.0"
+
+# 브랜치별 배포 설정
+[context.production]
+  command = "cd build_test && flutter pub get && flutter build web --release --web-renderer html"
+
+[context.deploy-preview]
+  command = "cd build_test && flutter pub get && flutter build web --release --web-renderer html"
+
+# 리다이렉트 설정 (SPA를 위한 설정)
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# 헤더 설정 (보안 및 성능 최적화)
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+    X-XSS-Protection = "1; mode=block"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

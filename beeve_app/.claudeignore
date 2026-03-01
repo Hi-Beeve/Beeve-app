@@ -1,0 +1,15 @@
+node_modules/
+dist/
+build/
+.next/
+.nuxt/
+.output/
+coverage/
+*.log
+.git/
+.gradle/
+*.pdf
+*.xls
+*.xlsx
+*.zip
+EOF
