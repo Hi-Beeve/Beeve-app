@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -126,7 +127,6 @@ class _WebViewScreenState extends State<WebViewScreen> {
       if (account == null) return; // 사용자가 취소
 
       final providerUserId = account.id;
-      print('[Google 로그인] providerUserId: $providerUserId');
 
       // 백엔드에 로그인 요청
       final response = await http.post(
@@ -138,7 +138,9 @@ class _WebViewScreenState extends State<WebViewScreen> {
         }),
       );
 
-      print('[백엔드 응답] ${response.statusCode}: ${response.body}');
+      if (kDebugMode) {
+        debugPrint('[백엔드 응답] ${response.statusCode}');
+      }
 
       if (response.statusCode == 200 || response.statusCode == 201) {
         final data = jsonDecode(response.body);
@@ -169,7 +171,7 @@ class _WebViewScreenState extends State<WebViewScreen> {
           })();
         ''');
 
-        print('[AppBridge] onLoginSuccess 호출 완료');
+        if (kDebugMode) debugPrint('[AppBridge] onLoginSuccess 호출 완료');
       } else if (response.statusCode == 400) {
         final data = jsonDecode(response.body);
         if (data['code'] == 'AUTH101') {
@@ -179,13 +181,13 @@ class _WebViewScreenState extends State<WebViewScreen> {
               url: WebUri("https://beeve-web.vercel.app/auth/additional-info"),
             ),
           );
-          print('[미가입 사용자] 회원가입 페이지로 이동');
+          if (kDebugMode) debugPrint('[미가입 사용자] 회원가입 페이지로 이동');
         }
       } else {
-        print('[백엔드 로그인 실패] ${response.statusCode}: ${response.body}');
+        if (kDebugMode) debugPrint('[백엔드 로그인 실패] ${response.statusCode}');
       }
     } catch (e) {
-      print('[Google 로그인 오류] $e');
+      if (kDebugMode) debugPrint('[Google 로그인 오류] $e');
     }
   }
 
@@ -223,16 +225,36 @@ class _WebViewScreenState extends State<WebViewScreen> {
                 setState(() => isLoading = false);
               },
               onReceivedError: (controller, request, error) {
-                print("웹뷰 에러: ${error.description}, URL: ${request.url}");
+                if (kDebugMode) debugPrint("웹뷰 에러: ${error.description}");
                 setState(() => isLoading = false);
               },
               onReceivedHttpError: (controller, request, response) {
-                print("HTTP 에러: ${response.statusCode}, URL: ${request.url}");
+                if (kDebugMode) debugPrint("HTTP 에러: ${response.statusCode}");
               },
               onPermissionRequest: (controller, request) async {
+                // 카메라/마이크는 BPM 측정에 필요하므로 사용자에게 확인 후 허용
+                final allowed = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('권한 요청'),
+                    content: const Text('BPM 측정을 위해 카메라 및 마이크 접근이 필요합니다. 허용하시겠습니까?'),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.of(ctx).pop(false),
+                        child: const Text('거부'),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.of(ctx).pop(true),
+                        child: const Text('허용'),
+                      ),
+                    ],
+                  ),
+                );
                 return PermissionResponse(
                   resources: request.resources,
-                  action: PermissionResponseAction.GRANT,
+                  action: (allowed == true)
+                      ? PermissionResponseAction.GRANT
+                      : PermissionResponseAction.DENY,
                 );
               },
               shouldOverrideUrlLoading: (controller, navigationAction) async {
@@ -245,7 +267,7 @@ class _WebViewScreenState extends State<WebViewScreen> {
                 return NavigationActionPolicy.ALLOW;
               },
               onConsoleMessage: (controller, consoleMessage) {
-                print("웹뷰 콘솔: ${consoleMessage.message}");
+                if (kDebugMode) debugPrint("웹뷰 콘솔: ${consoleMessage.message}");
               },
             ),
             if (isLoading)
