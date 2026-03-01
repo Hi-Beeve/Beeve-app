@@ -147,7 +147,7 @@ class _WebViewScreenState extends State<WebViewScreen> {
         final accessToken = data['data']['accessToken'] as String;
         final refreshToken = data['data']['refreshToken'] as String;
         final name = (data['data']['name'] as String?) ?? account.displayName ?? '사용자';
-        final profileUrl = (data['data']['profileUrl'] as String?) ?? account.photoUrl ?? '';
+        final profileUrl = (data['data']['profileUrl'] as String?) ?? account.photoUrl;
         final email = account.email;
 
         // AppBridge를 통해 웹앱에 로그인 완료 알림 → 웹앱이 React 상태 업데이트 후 /hex 이동
@@ -160,7 +160,8 @@ class _WebViewScreenState extends State<WebViewScreen> {
                 name: ${jsonEncode(name)},
                 profileUrl: ${jsonEncode(profileUrl)},
                 providerUserId: ${jsonEncode(providerUserId)},
-                email: ${jsonEncode(email)}
+                email: ${jsonEncode(email)},
+                provider: "google"
               });
             } else {
               console.warn('[AppBridge] not ready, fallback to direct navigation');
