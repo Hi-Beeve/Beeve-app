@@ -21,7 +21,7 @@ jobs:
     - name: Install dependencies
       run: |
         cd build_test
-	flutter clean
+        flutter clean
         flutter pub get
 
     # (주의) 기존에 있던 수동 'Install CocoaPods' 스텝은 삭제했습니다! 
