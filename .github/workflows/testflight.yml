@@ -1,0 +1,84 @@
+name: TestFlight Deploy
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  deploy:
+    runs-on: macos-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Flutter
+      uses: subosito/flutter-action@v2
+      with:
+        flutter-version: '3.41.2'
+        channel: 'stable'
+
+    - name: Install dependencies
+      run: |
+        cd build_test
+        flutter pub get
+
+    - name: Install CocoaPods
+      run: |
+        cd build_test/ios
+        pod install --repo-update
+
+    # ── 인증서 & 프로파일 설치 ──────────────────────────────────────
+    - name: Import Distribution Certificate
+      env:
+        DISTRIBUTION_CERT_BASE64: ${{ secrets.DISTRIBUTION_CERT_BASE64 }}
+        DISTRIBUTION_CERT_PASSWORD: ${{ secrets.DISTRIBUTION_CERT_PASSWORD }}
+        KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+      run: |
+        # 임시 키체인 생성
+        security create-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
+        security default-keychain -s build.keychain
+        security unlock-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
+        security set-keychain-settings -t 3600 -u build.keychain
+
+        # p12 인증서 임포트
+        echo "$DISTRIBUTION_CERT_BASE64" | base64 --decode > certificate.p12
+        security import certificate.p12 \
+          -k build.keychain \
+          -P "$DISTRIBUTION_CERT_PASSWORD" \
+          -T /usr/bin/codesign
+        security set-key-partition-list \
+          -S apple-tool:,apple: \
+          -s -k "$KEYCHAIN_PASSWORD" build.keychain
+
+    - name: Install Provisioning Profile
+      env:
+        PROVISIONING_PROFILE_BASE64: ${{ secrets.PROVISIONING_PROFILE_BASE64 }}
+      run: |
+        echo "$PROVISIONING_PROFILE_BASE64" | base64 --decode > profile.mobileprovision
+        mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+        cp profile.mobileprovision \
+          ~/Library/MobileDevice/Provisioning\ Profiles/HiBeeveAppStore.mobileprovision
+
+    # ── 빌드 ───────────────────────────────────────────────────────
+    - name: Build IPA
+      run: |
+        cd build_test
+        flutter build ipa --release \
+          --export-options-plist=ios/ExportOptions.plist
+
+    # ── TestFlight 업로드 ───────────────────────────────────────────
+    - name: Upload to TestFlight
+      env:
+        ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+        ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        ASC_API_KEY_BASE64: ${{ secrets.ASC_API_KEY_BASE64 }}
+      run: |
+        echo "$ASC_API_KEY_BASE64" | base64 --decode > AuthKey.p8
+        xcrun altool --upload-app \
+          --type ios \
+          --file build_test/build/ios/ipa/*.ipa \
+          --apiKey "$ASC_KEY_ID" \
+          --apiIssuer "$ASC_ISSUER_ID" \
+          --private-key-path AuthKey.p8
+        rm -f AuthKey.p8
