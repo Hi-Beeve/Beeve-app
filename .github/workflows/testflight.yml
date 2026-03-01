@@ -79,11 +79,15 @@ jobs:
         ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         ASC_API_KEY_BASE64: ${{ secrets.ASC_API_KEY_BASE64 }}
       run: |
-        echo "$ASC_API_KEY_BASE64" | base64 --decode > AuthKey.p8
+        # 🌟 1. 애플이 요구하는 전용 폴더 생성
+        mkdir -p ~/.appstoreconnect/private_keys/
+        # 🌟 2. 파일명을 AuthKey_{ASC_KEY_ID}.p8 형식으로 맞춰서 해당 폴더에 저장
+        echo "$ASC_API_KEY_BASE64" | base64 --decode > ~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8
+        # 🌟 3. 업로드 실행
         xcrun altool --upload-app \
           --type ios \
           --file build_test/build/ios/ipa/*.ipa \
           --apiKey "$ASC_KEY_ID" \
           --apiIssuer "$ASC_ISSUER_ID" \
-          --private-key-path AuthKey.p8
-        rm -f AuthKey.p8
+        # 🌟 4. 보안을 위해 사용 끝난 키 파일 삭제
+        rm -f ~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8
