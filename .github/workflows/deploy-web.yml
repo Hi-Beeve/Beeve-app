@@ -32,7 +32,7 @@ jobs:
     - name: Build web app
       run: |
         cd build_test
-        flutter build web --release --web-renderer html
+        flutter build web --release
         
     - name: Upload build artifacts
       uses: actions/upload-artifact@v4
