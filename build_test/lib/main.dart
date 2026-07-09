@@ -191,7 +191,11 @@ class _WebViewScreenState extends State<WebViewScreen> {
 
                 if (url.scheme == 'app-settings') {
                   // 앱 설정 화면으로 이동 (예: 카메라/마이크 권한 재설정)
-                  await launchUrl(Uri.parse(url.toString()));
+                  final settingsUri = Uri.parse(url.toString());
+                  if (await canLaunchUrl(settingsUri)) {
+                    await launchUrl(settingsUri);
+                  }
+                  // WebView 이동은 취소 → 현재 페이지 유지 (홈으로 리로드되는 것 방지)
                   return NavigationActionPolicy.CANCEL;
                 }
 
