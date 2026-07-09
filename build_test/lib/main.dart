@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
 
 const String _backendBaseUrl = 'https://beeve-api-jgehhlwfua-du.a.run.app';
 
@@ -186,7 +187,15 @@ class _WebViewScreenState extends State<WebViewScreen> {
               },
               shouldOverrideUrlLoading: (controller, navigationAction) async {
                 final url = navigationAction.request.url;
-                if (url != null && url.host.contains('accounts.google.com')) {
+                if (url == null) return NavigationActionPolicy.ALLOW;
+
+                if (url.scheme == 'app-settings') {
+                  // 앱 설정 화면으로 이동 (예: 카메라/마이크 권한 재설정)
+                  await launchUrl(Uri.parse(url.toString()));
+                  return NavigationActionPolicy.CANCEL;
+                }
+
+                if (url.host.contains('accounts.google.com')) {
                   // Google OAuth → 네이티브 google_sign_in으로 처리
                   _handleGoogleSignIn();
                   return NavigationActionPolicy.CANCEL;

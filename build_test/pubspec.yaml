@@ -44,6 +44,9 @@ dependencies:
   # HTTP 클라이언트
   http: ^1.2.0
 
+  # 외부 URL/앱 설정 화면 실행
+  url_launcher: ^6.3.1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
