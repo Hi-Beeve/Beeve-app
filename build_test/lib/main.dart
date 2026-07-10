@@ -293,29 +293,12 @@ class _WebViewScreenState extends State<WebViewScreen> with WidgetsBindingObserv
                 if (kDebugMode) debugPrint("HTTP 에러: ${response.statusCode}");
               },
               onPermissionRequest: (controller, request) async {
-                // 카메라/마이크는 BPM 측정에 필요하므로 사용자에게 확인 후 허용
-                final allowed = await showDialog<bool>(
-                  context: context,
-                  builder: (ctx) => AlertDialog(
-                    title: const Text('권한 요청'),
-                    content: const Text('BPM 측정을 위해 카메라 및 마이크 접근이 필요합니다. 허용하시겠습니까?'),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.of(ctx).pop(false),
-                        child: const Text('거부'),
-                      ),
-                      TextButton(
-                        onPressed: () => Navigator.of(ctx).pop(true),
-                        child: const Text('허용'),
-                      ),
-                    ],
-                  ),
-                );
+                // 카메라/마이크 실제 허용 여부는 iOS 시스템 권한(Settings)에서 이미
+                // 한 번 확인되므로, WKWebView 레벨에서는 재확인 팝업 없이 바로 허용한다.
+                // (이중 확인 팝업 방지 — 거부된 경우 브라우저 API 자체가 실패하므로 안전)
                 return PermissionResponse(
                   resources: request.resources,
-                  action: (allowed == true)
-                      ? PermissionResponseAction.GRANT
-                      : PermissionResponseAction.DENY,
+                  action: PermissionResponseAction.GRANT,
                 );
               },
               shouldOverrideUrlLoading: (controller, navigationAction) async {
