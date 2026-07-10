@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -210,6 +211,20 @@ class _WebViewScreenState extends State<WebViewScreen> with WidgetsBindingObserv
               initialUrlRequest: URLRequest(
                 url: WebUri("https://beeve-web.vercel.app/"),
               ),
+              // 프론트가 window.FlutterBridge.postMessage(...)로 호출하므로,
+              // 페이지 스크립트 실행 전에 해당 인터페이스를 미리 만들어둔다.
+              initialUserScripts: UnmodifiableListView<UserScript>([
+                UserScript(
+                  source: '''
+                    window.FlutterBridge = {
+                      postMessage: function(message) {
+                        window.flutter_inappwebview.callHandler('FlutterBridge', message);
+                      }
+                    };
+                  ''',
+                  injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+                ),
+              ]),
               initialSettings: InAppWebViewSettings(
                 useShouldOverrideUrlLoading: true,
                 mediaPlaybackRequiresUserGesture: false,
@@ -226,16 +241,34 @@ class _WebViewScreenState extends State<WebViewScreen> with WidgetsBindingObserv
               ),
               onWebViewCreated: (controller) {
                 webViewController = controller;
-                // 웹에서 로그아웃 시 네이티브 캐시 토큰도 함께 삭제 (웹-네이티브 토큰 불일치 방지)
+                // 프론트가 window.FlutterBridge.postMessage(...)로 보내는 메시지 수신
                 controller.addJavaScriptHandler(
-                  handlerName: 'onLogout',
+                  handlerName: 'FlutterBridge',
                   callback: (args) async {
-                    if (kDebugMode) {
-                      debugPrint('[AppBridge] 웹 로그아웃 이벤트 수신 → 네이티브 캐시 토큰 삭제');
+                    if (args.isEmpty) return;
+
+                    Map<String, dynamic>? data;
+                    final raw = args.first;
+                    if (raw is String) {
+                      try {
+                        final decoded = jsonDecode(raw);
+                        if (decoded is Map) data = Map<String, dynamic>.from(decoded);
+                      } catch (e) {
+                        if (kDebugMode) debugPrint('[FlutterBridge] 메시지 파싱 오류: $e');
+                      }
+                    } else if (raw is Map) {
+                      data = Map<String, dynamic>.from(raw);
                     }
-                    await _secureStorage.delete(key: _accessTokenKey);
-                    await _secureStorage.delete(key: _refreshTokenKey);
-                    await _secureStorage.delete(key: _lastPathKey);
+
+                    if (data != null && data['type'] == 'logout') {
+                      // 웹에서 로그아웃 발생 → 네이티브 캐시 토큰도 함께 삭제 (웹-네이티브 불일치 방지)
+                      if (kDebugMode) {
+                        debugPrint('[FlutterBridge] 로그아웃 이벤트 수신 → 네이티브 캐시 토큰 삭제');
+                      }
+                      await _secureStorage.delete(key: _accessTokenKey);
+                      await _secureStorage.delete(key: _refreshTokenKey);
+                      await _secureStorage.delete(key: _lastPathKey);
+                    }
                   },
                 );
               },
