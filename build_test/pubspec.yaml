@@ -47,6 +47,9 @@ dependencies:
   # 외부 URL/앱 설정 화면 실행
   url_launcher: ^6.3.1
 
+  # 로그인 토큰 네이티브 캐시 (콜드 재시작 후 세션 복구용)
+  flutter_secure_storage: ^9.2.2
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
@@ -9,6 +10,9 @@ import 'package:url_launcher/url_launcher.dart';
 const String _backendBaseUrl = 'https://beeve-api-jgehhlwfua-du.a.run.app';
 
 void main() {
+  if (kDebugMode) {
+    debugPrint('[생명주기] main() 호출됨 (프로세스 시작/콜드 재시작 시점)');
+  }
   runApp(const BeeveApp());
 }
 
@@ -37,14 +41,99 @@ class WebViewScreen extends StatefulWidget {
   State<WebViewScreen> createState() => _WebViewScreenState();
 }
 
-class _WebViewScreenState extends State<WebViewScreen> {
+class _WebViewScreenState extends State<WebViewScreen> with WidgetsBindingObserver {
   InAppWebViewController? webViewController;
   bool isLoading = true;
+  bool _sessionRestoreAttempted = false;
+
+  static const _accessTokenKey = 'cached_access_token';
+  static const _refreshTokenKey = 'cached_refresh_token';
+  static const _lastPathKey = 'cached_last_path';
+  final _secureStorage = const FlutterSecureStorage();
 
   // iOS Client ID는 Info.plist GIDClientID에서 자동으로 읽음
   final _googleSignIn = GoogleSignIn(
     scopes: ['email', 'profile'],
   );
+
+  @override
+  void initState() {
+    super.initState();
+    if (kDebugMode) {
+      debugPrint('[생명주기] WebViewScreen.initState() 호출됨 (콜드 스타트 시점)');
+    }
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // 콜드 재시작이면 이 콜백 없이 main()/initState() 로그가 곧바로 다시 찍히고,
+    // 진짜 resume이면 여기서 resumed가 찍힌 뒤 main()/initState() 로그는 찍히지 않는다.
+    if (kDebugMode) {
+      debugPrint('[생명주기] AppLifecycleState 변경: $state');
+    }
+  }
+
+  // 저장된 토큰이 있으면 앱 최초 로드 시 AppBridge로 재주입해 세션을 복구한다.
+  // 네이티브는 복구용 캐시 역할만 하고, 로그인 여부의 최종 판단은 웹 쪽 로직에 맡긴다.
+  Future<void> _restoreSessionIfNeeded() async {
+    if (_sessionRestoreAttempted) return;
+    _sessionRestoreAttempted = true;
+
+    final accessToken = await _secureStorage.read(key: _accessTokenKey);
+    final refreshToken = await _secureStorage.read(key: _refreshTokenKey);
+    if (accessToken == null || refreshToken == null) return;
+
+    if (kDebugMode) debugPrint('[세션 복구] 캐시된 토큰으로 AppBridge 재주입');
+    await _injectAuthTokens(accessToken: accessToken, refreshToken: refreshToken);
+
+    final lastPath = await _secureStorage.read(key: _lastPathKey);
+    final currentUrl = (await webViewController?.getUrl())?.toString();
+    if (lastPath != null && lastPath != currentUrl) {
+      await webViewController?.loadUrl(
+        urlRequest: URLRequest(url: WebUri(lastPath)),
+      );
+    }
+  }
+
+  // 로그인 성공 시(_handleGoogleSignIn)와 세션 복구 시(_restoreSessionIfNeeded) 공용으로 쓰는
+  // AppBridge.onLoginSuccess 호출부. 복구 시에는 토큰 외 나머지 필드는 비워서 보낸다.
+  Future<void> _injectAuthTokens({
+    required String accessToken,
+    required String refreshToken,
+    String? name,
+    String? profileUrl,
+    String? providerUserId,
+    String? email,
+    String provider = 'google',
+  }) async {
+    await webViewController?.evaluateJavascript(source: '''
+      (function() {
+        if (window.AppBridge && typeof window.AppBridge.onLoginSuccess === 'function') {
+          window.AppBridge.onLoginSuccess({
+            accessToken: ${jsonEncode(accessToken)},
+            refreshToken: ${jsonEncode(refreshToken)},
+            name: ${jsonEncode(name)},
+            profileUrl: ${jsonEncode(profileUrl)},
+            providerUserId: ${jsonEncode(providerUserId)},
+            email: ${jsonEncode(email)},
+            provider: ${jsonEncode(provider)}
+          });
+        } else {
+          console.warn('[AppBridge] not ready, fallback to direct navigation');
+          localStorage.setItem('authToken', ${jsonEncode(accessToken)});
+          localStorage.setItem('refreshToken', ${jsonEncode(refreshToken)});
+          window.location.href = '/hex';
+        }
+      })();
+    ''');
+  }
 
   Future<void> _handleGoogleSignIn() async {
     try {
@@ -78,26 +167,18 @@ class _WebViewScreenState extends State<WebViewScreen> {
         final email = account.email;
 
         // AppBridge를 통해 웹앱에 로그인 완료 알림 → 웹앱이 React 상태 업데이트 후 /hex 이동
-        await webViewController?.evaluateJavascript(source: '''
-          (function() {
-            if (window.AppBridge && typeof window.AppBridge.onLoginSuccess === 'function') {
-              window.AppBridge.onLoginSuccess({
-                accessToken: ${jsonEncode(accessToken)},
-                refreshToken: ${jsonEncode(refreshToken)},
-                name: ${jsonEncode(name)},
-                profileUrl: ${jsonEncode(profileUrl)},
-                providerUserId: ${jsonEncode(providerUserId)},
-                email: ${jsonEncode(email)},
-                provider: "google"
-              });
-            } else {
-              console.warn('[AppBridge] not ready, fallback to direct navigation');
-              localStorage.setItem('authToken', ${jsonEncode(accessToken)});
-              localStorage.setItem('refreshToken', ${jsonEncode(refreshToken)});
-              window.location.href = '/hex';
-            }
-          })();
-        ''');
+        await _injectAuthTokens(
+          accessToken: accessToken,
+          refreshToken: refreshToken,
+          name: name,
+          profileUrl: profileUrl,
+          providerUserId: providerUserId,
+          email: email,
+        );
+
+        // 콜드 재시작 시 세션 복구용으로 네이티브에도 토큰 캐시
+        await _secureStorage.write(key: _accessTokenKey, value: accessToken);
+        await _secureStorage.write(key: _refreshTokenKey, value: refreshToken);
 
         if (kDebugMode) debugPrint('[AppBridge] onLoginSuccess 호출 완료');
       } else if (response.statusCode == 400) {
@@ -145,12 +226,31 @@ class _WebViewScreenState extends State<WebViewScreen> {
               ),
               onWebViewCreated: (controller) {
                 webViewController = controller;
+                // 웹에서 로그아웃 시 네이티브 캐시 토큰도 함께 삭제 (웹-네이티브 토큰 불일치 방지)
+                controller.addJavaScriptHandler(
+                  handlerName: 'onLogout',
+                  callback: (args) async {
+                    if (kDebugMode) {
+                      debugPrint('[AppBridge] 웹 로그아웃 이벤트 수신 → 네이티브 캐시 토큰 삭제');
+                    }
+                    await _secureStorage.delete(key: _accessTokenKey);
+                    await _secureStorage.delete(key: _refreshTokenKey);
+                    await _secureStorage.delete(key: _lastPathKey);
+                  },
+                );
               },
               onLoadStart: (controller, url) {
                 setState(() => isLoading = true);
               },
               onLoadStop: (controller, url) async {
                 setState(() => isLoading = false);
+                await _restoreSessionIfNeeded();
+                if (url != null) {
+                  await _secureStorage.write(
+                    key: _lastPathKey,
+                    value: url.toString(),
+                  );
+                }
               },
               onReceivedError: (controller, request, error) {
                 if (kDebugMode) debugPrint("웹뷰 에러: ${error.description}");
